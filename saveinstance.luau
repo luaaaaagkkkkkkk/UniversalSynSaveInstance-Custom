@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.11.27-low-memory-3
+-- USSI_BUILD_ID: 2026.12.02-ultimate-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -72,7 +72,7 @@ do
 			return
 		end
 		local nextBuf = buffer.create(math.max(required, buffer.len(self.buf) * 2))
-		buffer.copy(nextBuf, 0, self.buf, 0, buffer.len(self.buf))
+		buffer.copy(nextBuf, 0, self.buf, 0, self.len)
 		self.buf = nextBuf
 	end
 	function StreamBufferMethods:allocRegion(size)
@@ -178,7 +178,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.11.27-low-memory-3 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.02-ultimate-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -3806,7 +3806,7 @@ end
 --- case-sensitive: `NilInstances`, `nilinstances`, and `nilInStaNces` are the
 --- same option. Unknown names are ignored.
 --- @within UniversalSynSaveInstance
---- @field mode string -- What to save. `optimized` saves the most important services (Workspace, Players, Lighting, ReplicatedStorage, StarterGui, and others). `full` saves everything under `game`. `scripts` saves only the top-level parts that contain a [LuaSourceContainer] (a script object). It saves the whole part, not just the script. Any other value saves only `ExtraInstances` (and `Object`, if set). If `Object` is set, `optimized` becomes `full`. ___Default:___ `optimized`
+--- @field mode string -- The default `ultimate` mode enumerates available top-level children and preserves broad Full coverage with optimized memory safeguards. `scripts` saves only top-level parts containing a [LuaSourceContainer]. `full` and `optimized` remain compatibility aliases. ___Default:___ `ultimate`
 --- @field Binary boolean -- Save a binary file (`.rbxl`/`.rbxm`) instead of an XML file (`.rbxlx`/`.rbxmx`). Binary files are smaller and load faster. If the executor cannot write binary data correctly, the script uses XML. Set the old option `XML = true` to force XML. ___Default:___ true
 --- @field CompressionMode string | boolean -- How to compress (make smaller) the binary file: `"zstd"`, `"lz4"`, or `false` for no compression. `true` means `"zstd"`. The old option `DisableCompression = true` means `false`. ___Default:___ `"zstd"`
 --- @field CompressionLevel number -- Compression level for zstd, from -7 to 22. A higher level makes a smaller file but takes longer. This is ignored for lz4 and when compression is off. ___Default:___ 9
@@ -3980,7 +3980,7 @@ local function synsaveinstance(...)
 	local StatusText
 
 	local OPTIONS = {
-		mode = "optimized",
+		mode = "ultimate",
 		Binary = true,
 		CompressionMode = false,
 		CompressionLevel = 9,
@@ -4137,7 +4137,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.11.27-low-memory-3 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.02-ultimate-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -4586,6 +4586,9 @@ local function synsaveinstance(...)
 
 	do
 		local mode = string.lower(OPTIONS.mode)
+		if mode == "ultimate" then
+			mode = "full"
+		end
 		local tmp = table.clone(OPTIONS.ExtraInstances)
 
 		if Object then
@@ -4934,6 +4937,7 @@ local function synsaveinstance(...)
 	local bytecodeByScript = setmetatable({}, { __mode = "k" })
 	local DecompileMaxSourceBytes = tonumber(OPTIONS.DecompileMaxSourceBytes) or 2 * 1024 * 1024
 	local decompileFailureStreak = 0
+	local decompileCount = 0
 	local decompileCircuitOpen = false
 	local function decompileGcStep()
 		pcall(collectgarbage, "step", 200)
@@ -5025,6 +5029,10 @@ local function synsaveinstance(...)
 				output = "--[[ Failed to decompile. Reason:\n" .. tostring(result or "") .. "\n]]"
 			end
 			decompileGcStep()
+			decompileCount += 1
+			if decompileCount % 4 == 0 then
+				task.wait()
+			end
 			if ScriptCache and bytecode then -- Do not retain very large scripts on mobile.
 				local entryBytes = #bytecode + #output
 				if entryBytes <= ScriptCacheMaxBytes and scriptCacheBytes + entryBytes <= ScriptCacheMaxBytes then

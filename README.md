@@ -23,7 +23,7 @@ Consulte [`LICENSE`](LICENSE) para os termos e atribuições.
 
 ## Perfil rápido e perfil completo
 
-O padrão agora tenta decompilar os scripts e recuperar fontes publicadas como assets. Para reduzir o uso de memória em celulares, o bytecode não é anexado ao código e o cache pesado fica desligado por padrão. Para máxima velocidade, você pode passar `Decompile = false`.
+O modo padrão agora é `Ultimate`: enumera os filhos disponíveis de `game` com `GetChildren()` e mantém a cobertura ampla do modo Full, usando as proteções de memória do modo otimizado. Ele tenta decompilar os scripts e recuperar fontes publicadas como assets. Para reduzir o uso de memória em celulares, o bytecode não é anexado ao código e o cache pesado fica desligado por padrão. Para máxima velocidade, você pode passar `Decompile = false`.
 
 Para priorizar completude em vez de velocidade, use este perfil explícito. Ele evita a lista padrão de exclusões, tenta decompilar todos os scripts acessíveis, recupera fontes publicadas como assets e lê propriedades especiais sem anexar bytecode:
 ```lua
@@ -66,3 +66,8 @@ Ao carregar o módulo corrigido, o console mostra uma mensagem `[USSI] Build ...
 ## Log persistente
 
 O save grava o diagnóstico em `ussi_cache/USSI_last_session.log`, caminho relativo salvo no Workspace do executor, junto dos arquivos do save. O log registra início, etapas, falhas e término; se o executor não oferecer `writefile` ou `appendfile`, o save continua sem log.
+
+
+### Ultimate mode
+
+`Ultimate` é o modo padrão e unifica a interface de Full e Optimized. Ele usa `GetChildren()` para enumerar os objetos de primeiro nível disponíveis, preserva `ClassName` e `Name`, e a coleta interna percorre os descendentes. Os nomes antigos continuam aceitos como aliases de compatibilidade. Isso não acessa serviços protegidos ou não replicados e não implementa ocultação contra jogos ou executores.
