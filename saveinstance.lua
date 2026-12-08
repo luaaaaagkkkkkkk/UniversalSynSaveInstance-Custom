@@ -1,6 +1,6 @@
 -- Launcher for UniversalSynSaveInstance.
 local RepoURL = "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance-Custom/main/"
-local BUILD_ID = "2026.12.08-wrapper-fix-2"
+local BUILD_ID = "2026.12.08-syntax-fix-1"
 local SourceURL = RepoURL .. "saveinstance.luau?build=" .. BUILD_ID
 
 local ok, source = pcall(game.HttpGet, game, SourceURL, true)
