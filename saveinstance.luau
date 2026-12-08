@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.08-mesh-collision-1
+-- USSI_BUILD_ID: 2026.12.08-union-assetref-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -178,7 +178,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.08-mesh-collision-1 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.08-union-assetref-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -1871,7 +1871,7 @@ do
 	-- rebuild an oversized invisible collider. Prefer the real hidden value;
 	-- otherwise let Roblox regenerate it from MeshId and CollisionFidelity.
 	local function readPhysicalConfig(instance)
-		local reader = gethiddenproperty_fallback or gethiddenproperty
+		local reader = gethiddenproperty or gethiddenproperty_fallback
 		if not reader then
 			return __BREAK
 		end
@@ -2955,7 +2955,29 @@ do
 		},
 		PartOperation = {
 			Content = function(instance)
-				return Content.fromUri(gethiddenproperty_fallback(instance, "AssetId"))
+				-- Executors expose Union geometry under different internal names.
+				-- Prefer the direct hidden-property API, then UGCValidationService.
+				local readers = { gethiddenproperty, gethiddenproperty_fallback }
+				local names = { "AssetId", "SolidMeshHolder", "NetAssetRef" }
+				for _, reader in readers do
+					if reader then
+						for _, propertyName in names do
+							local ok, value = pcall(reader, instance, propertyName)
+							if ok and value ~= nil then
+								if typeof(value) == "Content" then
+									return value
+								end
+								if type(value) == "string" and value ~= "" then
+										if string.find(value, "://", 1, true) then
+											return Content.fromUri(value)
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				return __BREAK
 			end,
 			InitialSize = "MeshSize",
 		},
@@ -4126,7 +4148,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.08-mesh-collision-1 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.08-union-assetref-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
