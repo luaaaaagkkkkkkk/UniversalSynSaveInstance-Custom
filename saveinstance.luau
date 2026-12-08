@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.02-ultimate-1
+-- USSI_BUILD_ID: 2026.12.08-mesh-collision-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -178,7 +178,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.02-ultimate-1 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.08-mesh-collision-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -1867,30 +1867,25 @@ do
 		},
 	}, true)
 
-	-- Minimal valid CSGPHS v8 collision blob; preserves the CollisionFidelity label but not the real geometry.
-	local PHYSICAL_CONFIG_BASE =
-		"\67\83\71\80\72\83\8\0\0\0\2\0\40\181\47\253\32\180\149\1\0\120\0\120\32\193\32\65\65\2\12\1\3\2\1\12\193\16\160\112\242\1\176\106\234\58\123\18\99\238\29\229\253\198\101\127\68\150\204\66\96\179\97\185\59\111\222\22\115\2\106"
-	local CF = Enum.CollisionFidelity
-
-	local PHYSICAL_CONFIG_BY_CF = {
-		[CF.Box] = "\67\83\71\80\72\83\0\0\0\0\66\76\79\67\75", -- "CSGPHS\0\0\0\0BLOCK"
-	}
-
-	do
-		local base = PHYSICAL_CONFIG_BASE
-		local prefix = string.sub(base, 1, 10)
-		local suffix = string.sub(base, 12)
-
-		local byteMap = {
-			[CF.Hull] = 1,
-			[CF.Default] = 2,
-			[CF.PreciseConvexDecomposition] = 3,
-			[CF.Tunable] = 7,
-		}
-
-		for cf, byte in byteMap do
-			PHYSICAL_CONFIG_BY_CF[cf] = prefix .. string.char(byte) .. suffix
+	-- Do not synthesize PhysicalConfigData. A fake CSGPHS blob can make Studio
+	-- rebuild an oversized invisible collider. Prefer the real hidden value;
+	-- otherwise let Roblox regenerate it from MeshId and CollisionFidelity.
+	local function readPhysicalConfig(instance)
+		local reader = gethiddenproperty_fallback or gethiddenproperty
+		if not reader then
+			return __BREAK
 		end
+		local ok, value = pcall(reader, instance, "PhysicalConfigData")
+		if not ok or value == nil then
+			return __BREAK
+		end
+		if type(value) == "buffer" then
+			return buffer.tostring(value)
+		end
+		if type(value) == "string" and #value > 0 then
+			return value
+		end
+		return __BREAK
 	end
 	local function AttributesSerialize(attrs, header_bytes)
 		-- * There are certain restrictions for names of attributes
@@ -2942,13 +2937,7 @@ do
 		},
 		TriangleMeshPart = {
 			FluidFidelityInternal = "FluidFidelity",
-			PhysicalConfigData = function(instance)
-				local blob = PHYSICAL_CONFIG_BY_CF[instance.CollisionFidelity]
-				if blob == nil then
-					blob = PHYSICAL_CONFIG_BY_CF[CF.Default]
-				end
-				return blob
-			end,
+			PhysicalConfigData = readPhysicalConfig,
 		},
 		MeshPart = {
 			InitialSize = "MeshSize",
@@ -4137,7 +4126,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.02-ultimate-1 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.08-mesh-collision-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -6387,25 +6376,11 @@ local function synsaveinstance(...)
 
 		Chat broken? Delete everything in TextChatService/Chat, or run game:GetService("Chat"):ClearAllChildren() game:GetService("TextChatService"):ClearAllChildren()
 
-		Union/MeshPart collisions broken? Run this in the Studio Command Bar:
-
-
-		local C = game:GetService("CoreGui")
-		local E = Enum.CollisionFidelity:GetEnumItems()
-		local O = {}
-
-		for _, v in game:GetDescendants() do
-			if v:IsA("TriangleMeshPart") and not v:IsDescendantOf(C) then
-				local c = v.CollisionFidelity
-				O[v] = c
-				v.CollisionFidelity = E[1] ~= c and E[1] or E[2]
-			end
-		end
-
-		for v, c in O do
-			v.CollisionFidelity = c
-		end
-		print("Done")
+		MeshPart/TriangleMeshPart collisions: the saver preserves the original
+		PhysicalConfigData when the executor exposes it and never changes
+		CollisionFidelity during the save. If the hidden data is unavailable,
+		the property is omitted so Studio can regenerate the collider from the
+		mesh and its saved CollisionFidelity instead of using a synthetic blob.
 
 		Camera stuck? Run this in the Studio Command Bar:
 
