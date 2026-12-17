@@ -1,6 +1,6 @@
 -- Launcher for UniversalSynSaveInstance.
 local RepoURL = "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance-Custom/main/"
-local BUILD_ID = "2026.12.17-running-lock-1"
+local BUILD_ID = "2026.12.17-running-lock-2"
 local SourceURL = RepoURL .. "saveinstance.luau?build=" .. BUILD_ID
 
 local ok, source = pcall(game.HttpGet, game, SourceURL, true)
@@ -21,7 +21,30 @@ if type(compiler) ~= "function" then
 	error("[USSI] This environment does not provide loadstring.", 2)
 end
 
-local module = compiler(source, "saveinstance")()
+local compileOk, chunk, compileError = pcall(compiler, source, "saveinstance")
+if not compileOk or type(chunk) ~= "function" then
+	-- Some mobile executors reject the optional chunk-name argument.
+	local fallbackOk, fallbackChunk, fallbackError = pcall(compiler, source)
+	if fallbackOk and type(fallbackChunk) == "function" then
+		chunk = fallbackChunk
+		compileError = nil
+	else
+		compileError = fallbackError or compileError or "unknown compilation error"
+	end
+end
+
+if type(chunk) ~= "function" then
+	error("[USSI] Failed to compile saveinstance.luau: " .. tostring(compileError), 2)
+end
+
+local okRun, moduleOrError = pcall(chunk)
+if not okRun then
+	error("[USSI] Failed to initialize saveinstance.luau: " .. tostring(moduleOrError), 2)
+end
+if type(moduleOrError) ~= "function" then
+	error("[USSI] saveinstance.luau initialized without returning a callable function.", 2)
+end
+
 return function(...)
-	return module(...)
+	return moduleOrError(...)
 end
