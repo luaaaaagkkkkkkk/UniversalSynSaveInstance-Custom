@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.08-syntax-fix-1
+-- USSI_BUILD_ID: 2026.12.17-running-lock-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -178,7 +178,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.08-syntax-fix-1 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.17-running-lock-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -2976,6 +2976,7 @@ do
 							end
 						end
 					end
+				end
 				return __BREAK
 			end,
 			InitialSize = "MeshSize",
@@ -3975,7 +3976,8 @@ end
 -- *   Instance -> Object option
 local function synsaveinstance(...)
 	if USSI.Running then
-		return error("saveinstance is already initializing another save", 2)
+		warn("[USSI] A save is already in progress; the duplicate call was ignored.")
+		return nil
 	end
 	USSI.Running = true
 	-- do -- ? Causes issues on SirHurt (Kick lacking Capability "Consequences"), let threads operate on their default/preferred identity set by the developers
@@ -4147,7 +4149,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.08-syntax-fix-1 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.17-running-lock-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -4665,9 +4667,7 @@ local function synsaveinstance(...)
 			USSI.SavedFiles = savedFiles
 		end
 
-		USSI.Running = nil
-
-		if savedFiles[placename] then -- ? AvoidFileOverwrite kinda messes with this, but shouldn't be an issue
+	if savedFiles[placename] then -- ? AvoidFileOverwrite kinda messes with this, but shouldn't be an issue
 			return error("saveinstance is already saving to " .. placename, 2)
 		end
 
@@ -7375,6 +7375,7 @@ local function synsaveinstance(...)
 	else
 		ussiLog("SESSION_END", "SUCCESS duration=" .. string.format("%.3f", elapse_t) .. " file=" .. tostring(placename))
 	end
+	USSI.Running = nil
 	if StatusText then
 		task.spawn(function()
 			if ok then
