@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.17-running-lock-2
+-- USSI_BUILD_ID: 2026.12.19-classname-services-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -42,17 +42,45 @@ if not USSI then
 	GLOBAL_ENV.USSI = USSI
 end
 
+-- Resolve services without relying only on the current Instance.Name.
+-- GetService remains the first choice; ClassName is the compatibility fallback
+-- for environments where a top-level service has been renamed.
+local function resolveService(serviceName)
+	local ok, result = pcall(game.GetService, game, serviceName)
+	if ok and result then
+		return result
+	end
+
+	local okChildren, children = pcall(game.GetChildren, game)
+	if okChildren and type(children) == "table" then
+		for _, child in children do
+			local okClass, className = pcall(function()
+				return child.ClassName
+			end)
+			if okClass and className == serviceName then
+				return child
+			end
+		end
+	end
+
+	local okSettings, settingsService = pcall(function()
+		return settings():GetService(serviceName)
+	end)
+	if okSettings and settingsService then
+		return settingsService
+	end
+
+	local okUserSettings, userSettingsService = pcall(function()
+		return UserSettings():GetService(serviceName)
+	end)
+	if okUserSettings and userSettingsService then
+		return userSettingsService
+	end
+end
+
 local service = setmetatable({}, {
 	__index = function(self, serviceName)
-		local o, s = pcall(Instance.new, serviceName)
-		local Service = o and s
-			or game:GetService(serviceName)
-			or settings():GetService(serviceName)
-			or UserSettings():GetService(serviceName)
-
-		-- if cloneref then
-		-- 	Service = cloneref(Service)
-		-- end
+		local Service = resolveService(serviceName)
 		if Service then
 			self[serviceName] = Service
 		end
@@ -178,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.17-running-lock-2 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.19-classname-services-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -4148,7 +4176,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.17-running-lock-2 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.19-classname-services-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
