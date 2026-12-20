@@ -2,26 +2,6 @@
 -- USSI Explorer UI: Explorer + Properties + menu de toque longo.
 -- Mostra somente instâncias acessíveis ao cliente e usa o SaveInstance normal.
 
-local function fetchModule(url, name)
-    local okHttp, source = pcall(game.HttpGet, game, url, true)
-    if not okHttp or type(source) ~= "string" then
-        error("[USSI UI] Não foi possível baixar o SaveInstance: " .. tostring(source), 2)
-    end
-    local okCompile, fn, err = pcall(loadstring, source, name)
-    if not okCompile or type(fn) ~= "function" then
-        local fallback, fallbackErr = loadstring(source)
-        if type(fallback) ~= "function" then
-            error("[USSI UI] Falha ao compilar: " .. tostring(fallbackErr or err), 2)
-        end
-        fn = fallback
-    end
-    local okRun, result = pcall(fn)
-    if not okRun or type(result) ~= "function" then
-        error("[USSI UI] Falha ao inicializar o SaveInstance: " .. tostring(result), 2)
-    end
-    return result
-end
-
 local function compileEmbedded(source, name)
     local okCompile, fn, err = pcall(loadstring, source, name)
     if not okCompile or type(fn) ~= "function" then
