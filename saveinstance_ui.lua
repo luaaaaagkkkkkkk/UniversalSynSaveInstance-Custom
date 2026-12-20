@@ -1,283 +1,354 @@
 --!nonstrict
--- UniversalSynSaveInstance - Explorer UI loader
--- Seleciona instâncias acessíveis e chama o SaveInstance normal.
+-- USSI Explorer UI: Explorer + Properties + menu de toque longo.
+-- Mostra somente instâncias acessíveis ao cliente e usa o SaveInstance normal.
 
-local HttpGet = game.HttpGet
-local SOURCE = "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance-Custom/0a5e92b/saveinstance.lua?ui=1"
-local SaveInstance = loadstring(HttpGet(game, SOURCE, true), "saveinstance")()
+local function fetchModule(url, name)
+    local okHttp, source = pcall(game.HttpGet, game, url, true)
+    if not okHttp or type(source) ~= "string" then
+        error("[USSI UI] Não foi possível baixar o SaveInstance: " .. tostring(source), 2)
+    end
+    local okCompile, fn, err = pcall(loadstring, source, name)
+    if not okCompile or type(fn) ~= "function" then
+        local fallback, fallbackErr = loadstring(source)
+        if type(fallback) ~= "function" then
+            error("[USSI UI] Falha ao compilar: " .. tostring(fallbackErr or err), 2)
+        end
+        fn = fallback
+    end
+    local okRun, result = pcall(fn)
+    if not okRun or type(result) ~= "function" then
+        error("[USSI UI] Falha ao inicializar o SaveInstance: " .. tostring(result), 2)
+    end
+    return result
+end
+
+local SaveInstance = fetchModule(
+    "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance/main/saveinstance.lua?ui=2",
+    "saveinstance"
+)
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
-local function getGuiParent()
-    local gethui = rawget(getfenv(), "gethui")
+local function guiParent()
+    local env = getfenv and getfenv() or _G
+    local gethui = rawget(env, "gethui")
     if type(gethui) == "function" then
         local ok, result = pcall(gethui)
         if ok and result then return result end
     end
-    local okCore, resultCore = pcall(function() return CoreGui end)
-    if okCore and resultCore then return resultCore end
+    local ok, result = pcall(function() return CoreGui end)
+    if ok and result then return result end
     return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local old = getGuiParent():FindFirstChild("USSI_Explorer")
+local parent = guiParent()
+local old = parent:FindFirstChild("USSI_Explorer")
 if old then old:Destroy() end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "USSI_Explorer"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.Parent = getGuiParent()
-
-local function make(className, props, parent)
-    local obj = Instance.new(className)
-    for key, value in props do
-        obj[key] = value
-    end
-    obj.Parent = parent
-    return obj
+local function new(className, props, parentObject)
+    local object = Instance.new(className)
+    for key, value in props do object[key] = value end
+    object.Parent = parentObject
+    return object
 end
 
-local main = make("Frame", {
-    Name = "Main",
-    Size = UDim2.fromScale(0.42, 0.72),
-    Position = UDim2.fromScale(0.03, 0.14),
-    BackgroundColor3 = Color3.fromRGB(24, 25, 31),
+local function corner(object, radius)
+    new("UICorner", { CornerRadius = UDim.new(0, radius or 6) }, object)
+end
+
+local gui = new("ScreenGui", {
+    Name = "USSI_Explorer",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, parent)
+
+local dock = new("Frame", {
+    Name = "Dock",
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(0.985, 0, 0.5, 0),
+    Size = UDim2.fromScale(0.43, 0.86),
+    BackgroundColor3 = Color3.fromRGB(31, 32, 38),
     BorderSizePixel = 0,
 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
+corner(dock, 8)
 
-local top = make("Frame", {
-    Size = UDim2.new(1, 0, 0, 42),
-    BackgroundColor3 = Color3.fromRGB(35, 37, 46),
+local header = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 38),
+    BackgroundColor3 = Color3.fromRGB(47, 49, 58),
     BorderSizePixel = 0,
-}, main)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, top)
-
-local title = make("TextLabel", {
-    Size = UDim2.new(1, -90, 1, 0),
-    Position = UDim2.fromOffset(12, 0),
+}, dock)
+corner(header, 8)
+new("TextLabel", {
+    Size = UDim2.new(1, -48, 1, 0),
+    Position = UDim2.fromOffset(11, 0),
     BackgroundTransparency = 1,
-    Text = "USSI Explorer",
-    TextColor3 = Color3.fromRGB(240, 240, 245),
+    Text = "USSI  •  Explorer",
+    TextColor3 = Color3.fromRGB(245, 245, 248),
     TextSize = 16,
     Font = Enum.Font.SourceSansBold,
     TextXAlignment = Enum.TextXAlignment.Left,
-}, top)
-
-local close = make("TextButton", {
-    Size = UDim2.fromOffset(40, 34),
-    Position = UDim2.new(1, -46, 0, 4),
-    BackgroundColor3 = Color3.fromRGB(170, 55, 60),
-    Text = "X",
+}, header)
+local close = new("TextButton", {
+    Size = UDim2.fromOffset(32, 30),
+    Position = UDim2.new(1, -36, 0, 4),
+    BackgroundColor3 = Color3.fromRGB(155, 55, 62),
+    Text = "×",
     TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 16,
+    TextSize = 21,
     Font = Enum.Font.SourceSansBold,
-}, top)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, close)
+}, header)
+corner(close, 5)
 close.Activated:Connect(function() gui:Destroy() end)
 
-local search = make("TextBox", {
-    Size = UDim2.new(1, -20, 0, 32),
-    Position = UDim2.fromOffset(10, 50),
-    BackgroundColor3 = Color3.fromRGB(42, 44, 54),
-    PlaceholderText = "Pesquisar por nome ou classe...",
-    PlaceholderColor3 = Color3.fromRGB(150, 152, 160),
+local explorerTitle = new("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 23),
+    Position = UDim2.fromOffset(8, 44),
+    BackgroundTransparency = 1,
+    Text = "Explorer",
+    TextColor3 = Color3.fromRGB(220, 221, 228),
+    TextSize = 15,
+    Font = Enum.Font.SourceSansBold,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, dock)
+
+local search = new("TextBox", {
+    Size = UDim2.new(1, -16, 0, 30),
+    Position = UDim2.fromOffset(8, 68),
+    BackgroundColor3 = Color3.fromRGB(22, 23, 28),
+    PlaceholderText = "Search workspace",
+    PlaceholderColor3 = Color3.fromRGB(145, 147, 157),
     Text = "",
-    TextColor3 = Color3.fromRGB(240, 240, 245),
+    TextColor3 = Color3.fromRGB(240, 240, 244),
     TextSize = 14,
     ClearTextOnFocus = false,
-}, main)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, search)
+}, dock)
+corner(search, 5)
 
-local tree = make("ScrollingFrame", {
-    Size = UDim2.new(1, -20, 1, -154),
-    Position = UDim2.fromOffset(10, 90),
-    BackgroundColor3 = Color3.fromRGB(18, 19, 24),
+local explorer = new("ScrollingFrame", {
+    Size = UDim2.new(1, -16, 0.48, 0),
+    Position = UDim2.fromOffset(8, 104),
+    BackgroundColor3 = Color3.fromRGB(19, 20, 25),
     BorderSizePixel = 0,
-    CanvasSize = UDim2.new(),
+    ScrollBarThickness = 5,
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollBarThickness = 6,
-}, main)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, tree)
-local layout = make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, tree)
-make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5) }, tree)
+    CanvasSize = UDim2.new(),
+}, dock)
+corner(explorer, 5)
+new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4) }, explorer)
+new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }, explorer)
 
-local selectedLabel = make("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 22),
-    Position = UDim2.new(0, 10, 1, -60),
+local propertiesTitle = new("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 23),
+    Position = UDim2.new(0, 8, 0.48, 112),
     BackgroundTransparency = 1,
-    Text = "Selecionado: nada",
-    TextColor3 = Color3.fromRGB(190, 192, 202),
+    Text = "Properties",
+    TextColor3 = Color3.fromRGB(220, 221, 228),
+    TextSize = 15,
+    Font = Enum.Font.SourceSansBold,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, dock)
+
+local properties = new("ScrollingFrame", {
+    Size = UDim2.new(1, -16, 0.30, 0),
+    Position = UDim2.new(0, 8, 0.48, 136),
+    BackgroundColor3 = Color3.fromRGB(19, 20, 25),
+    BorderSizePixel = 0,
+    ScrollBarThickness = 5,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    CanvasSize = UDim2.new(),
+}, dock)
+corner(properties, 5)
+new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }, properties)
+new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4) }, properties)
+
+local status = new("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 24),
+    Position = UDim2.new(0, 8, 1, -62),
+    BackgroundTransparency = 1,
+    Text = "Nenhum objeto selecionado",
+    TextColor3 = Color3.fromRGB(172, 174, 185),
     TextSize = 13,
     Font = Enum.Font.SourceSans,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextTruncate = Enum.TextTruncate.AtEnd,
-}, main)
+}, dock)
 
-local save = make("TextButton", {
-    Size = UDim2.new(0.58, -12, 0, 34),
-    Position = UDim2.new(0, 10, 1, -38),
-    BackgroundColor3 = Color3.fromRGB(50, 125, 82),
-    Text = "Salvar selecionado",
+local saveButton = new("TextButton", {
+    Size = UDim2.new(0.58, -12, 0, 32),
+    Position = UDim2.new(0, 8, 1, -35),
+    BackgroundColor3 = Color3.fromRGB(48, 126, 82),
+    Text = "Save to File",
     TextColor3 = Color3.new(1, 1, 1),
     TextSize = 14,
     Font = Enum.Font.SourceSansBold,
-}, main)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, save)
-
-local saveAll = make("TextButton", {
-    Size = UDim2.new(0.42, -12, 0, 34),
-    Position = UDim2.new(0.58, 2, 1, -38),
-    BackgroundColor3 = Color3.fromRGB(65, 88, 140),
-    Text = "Salvar jogo",
+}, dock)
+corner(saveButton, 5)
+local saveGameButton = new("TextButton", {
+    Size = UDim2.new(0.42, -12, 0, 32),
+    Position = UDim2.new(0.58, 4, 1, -35),
+    BackgroundColor3 = Color3.fromRGB(62, 84, 135),
+    Text = "Save game",
     TextColor3 = Color3.new(1, 1, 1),
     TextSize = 14,
     Font = Enum.Font.SourceSansBold,
-}, main)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, saveAll)
+}, dock)
+corner(saveGameButton, 5)
 
 local selected
 local expanded = {}
-local rows = {}
-local refresh
+local rowList = {}
+local refreshExplorer
+local refreshProperties
+local contextMenu
+local saveObject
 
-local function pathOf(instance)
-    local ok, result = pcall(function() return instance:GetFullName() end)
-    return ok and result or instance.Name
+local function fullName(instance)
+    local ok, value = pcall(instance.GetFullName, instance)
+    return ok and value or instance.Name
+end
+
+local function clear(container)
+    for _, child in container:GetChildren() do
+        if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then child:Destroy() end
+    end
+end
+
+local function showProperties(instance)
+    clear(properties)
+    if not instance then
+        new("TextLabel", { Size = UDim2.new(1, -10, 0, 24), BackgroundTransparency = 1, Text = "Selecione um objeto", TextColor3 = Color3.fromRGB(160, 162, 172), TextSize = 13, Font = Enum.Font.SourceSans, TextXAlignment = Enum.TextXAlignment.Left }, properties)
+        return
+    end
+    local values = {
+        { "Name", instance.Name },
+        { "ClassName", instance.ClassName },
+        { "FullName", fullName(instance) },
+        { "Parent", instance.Parent and fullName(instance.Parent) or "nil" },
+    }
+    for _, item in values do
+        new("TextLabel", { Size = UDim2.new(1, -10, 0, 23), BackgroundTransparency = 1, Text = item[1] .. "  =  " .. tostring(item[2]), TextColor3 = Color3.fromRGB(205, 207, 216), TextSize = 13, Font = Enum.Font.SourceSans, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, properties)
+    end
+    local common = { "Archivable", "CanCollide", "Transparency", "Visible", "Enabled", "Anchored" }
+    for _, propertyName in common do
+        local ok, value = pcall(function() return instance[propertyName] end)
+        if ok then
+            new("TextLabel", { Size = UDim2.new(1, -10, 0, 23), BackgroundTransparency = 1, Text = propertyName .. "  =  " .. tostring(value), TextColor3 = Color3.fromRGB(178, 181, 192), TextSize = 13, Font = Enum.Font.SourceSans, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, properties)
+        end
+    end
+end
+
+local function selectObject(instance)
+    selected = instance
+    status.Text = "Selecionado: " .. fullName(instance) .. "  [" .. instance.ClassName .. "]"
+    showProperties(instance)
+end
+
+local function makeContext(instance, anchor)
+    if contextMenu then contextMenu:Destroy() end
+    contextMenu = new("Frame", {
+        Size = UDim2.fromOffset(178, 172),
+        Position = UDim2.new(1, -188, 0, math.clamp(anchor.AbsolutePosition.Y - dock.AbsolutePosition.Y, 42, dock.AbsoluteSize.Y - 182)),
+        BackgroundColor3 = Color3.fromRGB(48, 50, 60),
+        BorderSizePixel = 0,
+        ZIndex = 20,
+    }, dock)
+    corner(contextMenu, 6)
+    local actions = { "Save to File", "Copy Path", "Select Children", "Expand All", "Collapse All" }
+    for index, action in actions do
+        local button = new("TextButton", { Size = UDim2.new(1, -10, 0, 28), Position = UDim2.fromOffset(5, 5 + (index - 1) * 32), BackgroundColor3 = Color3.fromRGB(61, 64, 76), Text = action, TextColor3 = Color3.fromRGB(240, 240, 244), TextSize = 13, Font = Enum.Font.SourceSans, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 21 }, contextMenu)
+        corner(button, 4)
+        button.Activated:Connect(function()
+            if action == "Save to File" then
+                selectObject(instance)
+                saveButton:Activate()
+            elseif action == "Copy Path" then
+                local env = getfenv and getfenv() or _G
+                local setclip = rawget(env, "setclipboard") or rawget(env, "toclipboard")
+                if type(setclip) == "function" then pcall(setclip, fullName(instance)) end
+                status.Text = "Path copiado: " .. fullName(instance)
+            elseif action == "Select Children" then
+                selectObject(instance)
+                status.Text = "Filhos selecionados: " .. tostring(#instance:GetChildren())
+            elseif action == "Expand All" then
+                expanded[instance] = true
+                refreshExplorer()
+            elseif action == "Collapse All" then
+                expanded[instance] = false
+                refreshExplorer()
+            end
+            if contextMenu then contextMenu:Destroy(); contextMenu = nil end
+        end)
+    end
 end
 
 local function matches(instance)
     local query = string.lower(search.Text or "")
     if query == "" then return true end
-    return string.find(string.lower(instance.Name), query, 1, true) ~= nil
-        or string.find(string.lower(instance.ClassName), query, 1, true) ~= nil
+    return string.find(string.lower(instance.Name), query, 1, true) ~= nil or string.find(string.lower(instance.ClassName), query, 1, true) ~= nil
 end
 
-local function selectInstance(instance, label)
-    selected = instance
-    selectedLabel.Text = "Selecionado: " .. label .. " [" .. instance.ClassName .. "]"
-end
-
-local function addRow(instance, depth, hasChildren, isOpen)
+local function addRow(instance, depth)
     if not matches(instance) then return end
-    local row = make("TextButton", {
-        Size = UDim2.new(1, -10, 0, 29),
-        BackgroundColor3 = selected == instance and Color3.fromRGB(55, 80, 120) or Color3.fromRGB(27, 29, 36),
-        BorderSizePixel = 0,
-        Text = string.rep("   ", depth) .. (hasChildren and (isOpen and "▾ " or "▸ ") or "  ") .. instance.Name .. "  [" .. instance.ClassName .. "]",
-        TextColor3 = Color3.fromRGB(225, 226, 232),
-        TextSize = 13,
-        Font = Enum.Font.SourceSans,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        AutoButtonColor = true,
-    }, tree)
-    rows[#rows + 1] = row
-    local pressToken = 0
-    local longPressed = false
-
-    local function beginPress()
-        pressToken += 1
-        local token = pressToken
-        longPressed = false
-        task.delay(0.55, function()
-            if token == pressToken then
-                longPressed = true
-                selectInstance(instance, pathOf(instance))
-                selectedLabel.Text = "Selecionado por toque longo: " .. pathOf(instance)
-            end
-        end)
-    end
-
-    local function endPress()
-        pressToken += 1
-    end
-
+    local ok, children = pcall(instance.GetChildren, instance)
+    if not ok then children = {} end
+    table.sort(children, function(a, b) return (a.Name .. a.ClassName) < (b.Name .. b.ClassName) end)
+    local row = new("TextButton", { Size = UDim2.new(1, -8, 0, 27), BackgroundColor3 = selected == instance and Color3.fromRGB(52, 88, 137) or Color3.fromRGB(28, 30, 37), BorderSizePixel = 0, Text = string.rep("   ", depth) .. (#children > 0 and (expanded[instance] and "▾ " or "▸ ") or "  ") .. instance.Name .. "  [" .. instance.ClassName .. "]", TextColor3 = Color3.fromRGB(230, 231, 237), TextSize = 13, Font = Enum.Font.SourceSans, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 }, explorer)
+    rowList[#rowList + 1] = row
+    local token = 0
+    local longPress = false
     row.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            beginPress()
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            token += 1
+            local mine = token
+            task.delay(0.55, function()
+                if mine == token then
+                    longPress = true
+                    selectObject(instance)
+                    makeContext(instance, row)
+                end
+            end)
         end
     end)
     row.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            endPress()
-        end
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then token += 1 end
     end)
     row.Activated:Connect(function()
-        selectInstance(instance, pathOf(instance))
-        if not longPressed and hasChildren then
-            expanded[instance] = not expanded[instance]
-            refresh()
-        end
-        longPressed = false
+        selectObject(instance)
+        if not longPress and #children > 0 then expanded[instance] = not expanded[instance]; refreshExplorer() end
+        longPress = false
     end)
+    if expanded[instance] then for _, child in children do addRow(child, depth + 1) end end
 end
 
-local function appendTree(instance, depth)
-    local ok, children = pcall(instance.GetChildren, instance)
-    if not ok then return end
-    table.sort(children, function(a, b)
-        return (a.ClassName .. a.Name) < (b.ClassName .. b.Name)
-    end)
-    for _, child in children do
-        local okChild, grand = pcall(child.GetChildren, child)
-        local hasChildren = okChild and #grand > 0
-        addRow(child, depth, hasChildren, expanded[child] == true)
-        if hasChildren and expanded[child] then
-            appendTree(child, depth + 1)
-        end
-    end
+refreshExplorer = function()
+    for _, row in rowList do row:Destroy() end
+    table.clear(rowList)
+    addRow(game, 0)
 end
 
-refresh = function()
-    for _, row in rows do row:Destroy() end
-    table.clear(rows)
-    appendTree(game, 0)
-end
+refreshProperties = function() showProperties(selected) end
+search:GetPropertyChangedSignal("Text"):Connect(refreshExplorer)
+refreshExplorer()
+showProperties(nil)
 
-search:GetPropertyChangedSignal("Text"):Connect(refresh)
-refresh()
-
-local function saveSelected()
-    if not selected or not selected.Parent then
-        selectedLabel.Text = "Selecionado: objeto indisponível"
-        return
-    end
-    selectedLabel.Text = "Salvando: " .. pathOf(selected)
+saveObject = function(object)
+    if not object or not object.Parent then status.Text = "Objeto indisponível"; return end
+    status.Text = "Salvando: " .. fullName(object)
     task.spawn(function()
-        local ok, result = pcall(SaveInstance, {
-            Object = selected,
-            IsModel = true,
-            SaveNotCreatable = false,
-            NilInstances = false,
-            SaveBytecode = false,
-            TreatUnionsAsParts = false,
-            ShowStatus = true,
-        })
-        if ok then
-            selectedLabel.Text = "Salvo: " .. tostring(result)
-        else
-            selectedLabel.Text = "Falha: " .. tostring(result)
-        end
+        local ok, result = pcall(SaveInstance, { Object = object, IsModel = true, SaveNotCreatable = false, NilInstances = false, SaveBytecode = false, TreatUnionsAsParts = false, ShowStatus = true })
+        status.Text = ok and ("Salvo: " .. tostring(result)) or ("Falha: " .. tostring(result))
     end)
 end
 
-save.Activated:Connect(saveSelected)
-saveAll.Activated:Connect(function()
-    selectedLabel.Text = "Salvando jogo inteiro..."
+saveButton.Activated:Connect(function() saveObject(selected) end)
+saveGameButton.Activated:Connect(function()
+    status.Text = "Salvando jogo inteiro..."
     task.spawn(function()
-        local ok, result = pcall(SaveInstance, {
-            SaveNotCreatable = false,
-            NilInstances = false,
-            SaveBytecode = false,
-            TreatUnionsAsParts = false,
-            ShowStatus = true,
-        })
-        selectedLabel.Text = ok and ("Salvo: " .. tostring(result)) or ("Falha: " .. tostring(result))
+        local ok, result = pcall(SaveInstance, { SaveNotCreatable = false, NilInstances = false, SaveBytecode = false, TreatUnionsAsParts = false, ShowStatus = true })
+        status.Text = ok and ("Salvo: " .. tostring(result)) or ("Falha: " .. tostring(result))
     end)
 end)
 
