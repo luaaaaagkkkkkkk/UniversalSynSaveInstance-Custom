@@ -3,7 +3,7 @@
 -- Seleciona instâncias acessíveis e chama o SaveInstance normal.
 
 local HttpGet = game.HttpGet
-local SOURCE = "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance-Custom/main/saveinstance.lua?ui=1"
+local SOURCE = "https://raw.githubusercontent.com/luaaaaagkkkkkkk/UniversalSynSaveInstance-Custom/0a5e92b/saveinstance.lua?ui=1"
 local SaveInstance = loadstring(HttpGet(game, SOURCE, true), "saveinstance")()
 
 local Players = game:GetService("Players")
@@ -175,12 +175,45 @@ local function addRow(instance, depth, hasChildren, isOpen)
         AutoButtonColor = true,
     }, tree)
     rows[#rows + 1] = row
+    local pressToken = 0
+    local longPressed = false
+
+    local function beginPress()
+        pressToken += 1
+        local token = pressToken
+        longPressed = false
+        task.delay(0.55, function()
+            if token == pressToken then
+                longPressed = true
+                selectInstance(instance, pathOf(instance))
+                selectedLabel.Text = "Selecionado por toque longo: " .. pathOf(instance)
+            end
+        end)
+    end
+
+    local function endPress()
+        pressToken += 1
+    end
+
+    row.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            beginPress()
+        end
+    end)
+    row.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            endPress()
+        end
+    end)
     row.Activated:Connect(function()
         selectInstance(instance, pathOf(instance))
-        if hasChildren then
+        if not longPressed and hasChildren then
             expanded[instance] = not expanded[instance]
             refresh()
         end
+        longPressed = false
     end)
 end
 
