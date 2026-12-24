@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.19-classname-services-1
+-- USSI_BUILD_ID: 2026.12.24-asset-tree-fix-1
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.19-classname-services-1 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.24-asset-tree-fix-1 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -2981,31 +2981,65 @@ do
 			-- 	return #service.UGCValidationService:GetMeshVerts(meshId)
 			-- end,
 		},
-		PartOperation = {
-			Content = function(instance)
-				-- Executors expose Union geometry under different internal names.
-				-- Prefer the direct hidden-property API, then UGCValidationService.
-				local readers = { gethiddenproperty, gethiddenproperty_fallback }
-				local names = { "AssetId", "SolidMeshHolder", "NetAssetRef" }
-				for _, reader in readers do
-					if reader then
-						for _, propertyName in names do
-							local ok, value = pcall(reader, instance, propertyName)
-							if ok and value ~= nil then
-								if typeof(value) == "Content" then
-									return value
-								end
-								if type(value) == "string" and value ~= "" then
-										if string.find(value, "://", 1, true) then
-											return Content.fromUri(value)
+			PartOperation = {
+				Content = function(instance)
+					-- Executors expose Union geometry under different internal names.
+					-- Prefer the direct hidden-property API, then UGCValidationService.
+					local function asContent(value, seen)
+						if typeof(value) == "Content" then
+							return value
+						end
+						if type(value) == "number" then
+							return Content.fromUri("rbxassetid://" .. value)
+						end
+						if type(value) == "string" and value ~= "" then
+							if string.find(value, "://", 1, true) then
+								return Content.fromUri(value)
+							end
+							if string.match(value, "^%d+$") then
+								return Content.fromUri("rbxassetid://" .. value)
+							end
+						end
+						-- Some executors expose NetAssetRef as a table-like value. Read
+						-- documented-looking fields only; never stringify opaque tables.
+						if type(value) == "table" and not seen then
+							seen = {}
+							if not seen[value] then
+								seen[value] = true
+								for _, key in { "Uri", "URI", "uri", "AssetId", "assetId", "Id", "id" } do
+									local ok, nested = pcall(function()
+										return value[key]
+									end)
+									if ok then
+										local content = asContent(nested, seen)
+										if content then
+											return content
 										end
 									end
 								end
 							end
 						end
+						return nil
 					end
-				return __BREAK
-			end,
+
+					local readers = { gethiddenproperty, gethiddenproperty_fallback }
+					local names = { "AssetId", "SolidMeshHolder", "NetAssetRef" }
+					for _, reader in readers do
+						if reader then
+							for _, propertyName in names do
+								local ok, value = pcall(reader, instance, propertyName)
+								if ok and value ~= nil then
+									local content = asContent(value)
+									if content then
+										return content
+									end
+								end
+							end
+						end
+					end
+					ussiLog("ASSET_READ_MISS", "PartOperation.Content: no readable AssetId/SolidMeshHolder/NetAssetRef")
+					return __BREAK
+				end,
 			InitialSize = "MeshSize",
 		},
 		Part = { shape = "Shape" },
@@ -3879,7 +3913,7 @@ end
 --- @field IgnoreSpecialProperties boolean -- Do not use the executor function `gethiddenproperty`. Other property reads still work. This can help if your executor crashes or the file is corrupted. ___Default:___ false
 --- @field AlternativeWritefile boolean -- Write the file in smaller pieces with `appendfile` instead of one `writefile` call. For binary saves, if `appendfile` fails, it uses `writefile`; if both fail, it switches to XML. ___Default:___ true
 --- @field Anonymous boolean | {Name: string?, UserId: number?} -- **RISKY:** Replace LocalPlayer.Name and UserId in the output. `true` replaces them with `"Roblox"` and `1`. You can also pass a table with `Name` and/or `UserId`. Name matching ignores case. This can also change other text or numbers that match. ___Default:___ false
---- @field RiskyServicesDisabled {UGC: boolean?, Encoding: boolean?, Reflection: boolean?} -- Turn off services that some games may detect. `UGC` skips [UGCValidationService] (used for some hidden properties). `Encoding` skips [EncodingService]. `Reflection` skips [ReflectionService] (used for class data). Set a flag to `true` to skip that service. If you do not set `RiskyServicesDisabled` yourself, the UGC fallback turns on automatically when `gethiddenproperty` is missing. ___Default:___ {UGC = true, Encoding = false, Reflection = false}
+--- @field RiskyServicesDisabled {UGC: boolean?, Encoding: boolean?, Reflection: boolean?} -- Turn off services that some games may detect. `UGC` skips [UGCValidationService] (used as a read fallback for hidden asset data). `Encoding` skips [EncodingService]. `Reflection` skips [ReflectionService] (used for class data). Set a flag to `true` to skip that service. If you do not set `RiskyServicesDisabled` yourself, the UGC fallback turns on automatically when `gethiddenproperty` is missing. ___Default:___ {UGC = false, Encoding = false, Reflection = false}
 --- @field AvoidFileOverwrite boolean -- If `FilePath` is not set, add (1), (2), ... to the file name instead of overwriting an existing file. ___Default:___ true
 --- @field AntiIdle boolean -- Stop Roblox from kicking you for being idle (not moving) for 20 minutes. ___Default:___ true
 --- @field CopyToClipboard boolean -- Copy the result to the clipboard (the copy/paste buffer) instead of writing a file. Your executor must support `setrbxclipboard`. Use this only for small saves. ___Default:___ false
@@ -4069,7 +4103,9 @@ local function synsaveinstance(...)
 		IgnoreDefaultProperties = true,
 		IgnoreNotArchivable = true,
 		IgnorePropertiesOfNotScriptsOnScriptsMode = false,
-		IgnoreSpecialProperties = true,
+		-- Asset geometry and appearance are exposed by many executors only through
+		-- the special-property path. Disabling it silently strips meshes/unions.
+		IgnoreSpecialProperties = false,
 
 		IsolateLocalPlayer = false, --  #service.StarterGui:GetChildren() == 0
 		IsolateLocalPlayerCharacter = false,
@@ -4107,7 +4143,9 @@ local function synsaveinstance(...)
 
 		-- ! Risky
 		RiskyServicesDisabled = {
-			UGC = true,
+			-- UGCValidationService is used only as a read fallback for asset data;
+			-- it does not fabricate or bypass private assets.
+			UGC = false,
 			Encoding = false,
 			Reflection = false,
 		},
@@ -4176,7 +4214,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.19-classname-services-1 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.24-asset-tree-fix-1 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -5590,10 +5628,10 @@ local function synsaveinstance(...)
 				decompileIgnoreMap[instance] = true
 			end
 
-			if not tagOverride then
-				if IgnoreNotArchivable and not instance.Archivable then
-					return
-				end
+				if not tagOverride then
+					if IgnoreNotArchivable and not instance.Archivable then
+						return
+					end
 
 				skipEntirely = IgnoreList[instance]
 				if skipEntirely then
@@ -5621,6 +5659,19 @@ local function synsaveinstance(...)
 					class, override = "Part", replaceClassName(instance, name, class)
 					propClass = "BasePart"
 				elseif not isClassSerializable(class) then
+					-- Services such as internal runtime containers cannot be created in
+					-- Studio. The old behavior emitted a Folder placeholder, which made
+					-- the saved place fill with objects that never existed. Keep their
+					-- real descendants, but attach them to the current serializable parent.
+					local classInfo = ClassList[class]
+					if classInfo and classInfo.Service then
+						local children = instance:GetChildren()
+						for _, child in children do
+							local childIgnore = ldIgnore == true and true or nil
+							recur(child, parent, childIgnore, depth, anchor)
+						end
+						return
+					end
 					class, override, propClass = "Folder", replaceClassName(instance, name, class), "Instance"
 					HasAutoRemaps = true
 				elseif not ClassList[class] then
