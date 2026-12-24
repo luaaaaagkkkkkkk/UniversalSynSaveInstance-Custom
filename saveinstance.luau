@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.24-asset-texture-fix-2
+-- USSI_BUILD_ID: 2026.12.24-runtime-filter-3
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.24-asset-texture-fix-2 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.24-runtime-filter-3 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -4264,7 +4264,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.24-asset-texture-fix-2 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.24-runtime-filter-3 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -5646,6 +5646,18 @@ local function synsaveinstance(...)
 		end
 
 		local deferred = {}
+		local RuntimeOnlyClasses = {
+			-- Roblox client/runtime containers. They are not place content and
+			-- become misleading Folder objects when Reflection marks them unknown.
+			ClientReplicator = true,
+			ExperienceChat = true,
+			MemStorageConnection = true,
+			ServerReplicator = true,
+			NetworkClient = true,
+			CoreScript = true,
+			CoreScriptLocal = true,
+			TrackerLodController = true,
+		}
 
 		local function recur(instance, parent, ldIgnore, depth, anchor)
 			if entries[instance] then
@@ -5680,6 +5692,9 @@ local function synsaveinstance(...)
 
 				if not tagOverride then
 					if IgnoreNotArchivable and not instance.Archivable then
+						return
+					end
+					if RuntimeOnlyClasses[class] then
 						return
 					end
 
