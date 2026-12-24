@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.24-asset-tree-fix-1
+-- USSI_BUILD_ID: 2026.12.24-asset-texture-fix-2
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.24-asset-tree-fix-1 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.24-asset-texture-fix-2 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -1886,9 +1886,17 @@ end
 local ClassList, FetchAPI
 local RiskyServicesDisabled
 do
-	local ClassPropertyExceptions = arrayToDict({
-		Whitelist = {},
-		Blacklist = {
+		local ClassPropertyExceptions = arrayToDict({
+			Whitelist = {
+				-- ReflectionService can report these Content fields as non-savable on
+				-- some client versions even though Studio accepts them in a place file.
+				MeshPart = { "MeshContent", "TextureContent", "TextureID", "MeshId", "MeshSize" },
+				SurfaceAppearance = {
+					"ColorMap", "ColorMapContent", "MetalnessMap", "MetalnessMapContent",
+					"NormalMap", "NormalMapContent", "RoughnessMap", "RoughnessMapContent",
+				},
+			},
+			Blacklist = {
 			BillboardGui = { "PlayerToHideFrom" },
 			LuaSourceContainer = { "ScriptGuid" },
 			Instance = { "UniqueId", "HistoryId", "SourceAssetId", "SourceContent" },
@@ -1915,7 +1923,29 @@ do
 		end
 		return __BREAK
 	end
-	local function AttributesSerialize(attrs, header_bytes)
+		local function readAssetContent(instance, propertyNames)
+			local readers = { gethiddenproperty, gethiddenproperty_fallback }
+			for _, reader in readers do
+				if reader then
+					for _, propertyName in propertyNames do
+						local ok, value = pcall(reader, instance, propertyName)
+						if ok and value ~= nil then
+							if typeof(value) == "Content" then
+								return value
+							elseif type(value) == "string" and value ~= "" then
+								if string.find(value, "://", 1, true) then
+									return Content.fromUri(value)
+								elseif string.match(value, "^%d+$") then
+									return Content.fromUri("rbxassetid://" .. value)
+								end
+							end
+						end
+					end
+				end
+			end
+			return __BREAK
+		end
+		local function AttributesSerialize(attrs, header_bytes)
 		-- * There are certain restrictions for names of attributes
 		-- https://create.roblox.com/docs/reference/engine/classes/Instance#SetAttribute
 		-- But it seems like even if those are present, Studio still opens the file just fine
@@ -2970,6 +3000,12 @@ do
 		MeshPart = {
 			InitialSize = "MeshSize",
 			MeshID = "MeshId",
+			MeshContent = function(instance)
+				return readAssetContent(instance, { "MeshContent", "MeshId", "MeshID" })
+			end,
+			TextureContent = function(instance)
+				return readAssetContent(instance, { "TextureContent", "TextureID", "TextureId" })
+			end,
 			-- VertexCount = function(instance) -- RobloxSecurity, Slow
 			-- 	if RiskyServicesDisabled.UGC then
 			-- 		return __BREAK
@@ -2981,7 +3017,21 @@ do
 			-- 	return #service.UGCValidationService:GetMeshVerts(meshId)
 			-- end,
 		},
-			PartOperation = {
+		SurfaceAppearance = {
+			ColorMapContent = function(instance)
+				return readAssetContent(instance, { "ColorMapContent", "ColorMap" })
+			end,
+			MetalnessMapContent = function(instance)
+				return readAssetContent(instance, { "MetalnessMapContent", "MetalnessMap" })
+			end,
+			NormalMapContent = function(instance)
+				return readAssetContent(instance, { "NormalMapContent", "NormalMap" })
+			end,
+			RoughnessMapContent = function(instance)
+				return readAssetContent(instance, { "RoughnessMapContent", "RoughnessMap" })
+			end,
+		},
+		PartOperation = {
 				Content = function(instance)
 					-- Executors expose Union geometry under different internal names.
 					-- Prefer the direct hidden-property API, then UGCValidationService.
@@ -4214,7 +4264,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.24-asset-tree-fix-1 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.24-asset-texture-fix-2 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -5659,6 +5709,16 @@ local function synsaveinstance(...)
 					class, override = "Part", replaceClassName(instance, name, class)
 					propClass = "BasePart"
 				elseif not isClassSerializable(class) then
+					-- These are Roblox runtime internals, not place content. Keeping
+					-- them as Folder placeholders creates the [CoreScript] entries seen
+					-- in the saved Explorer and cannot produce a usable Studio object.
+					if class == "CoreScript"
+						or class == "CoreScriptLocal"
+						or class == "TrackerLodController"
+						or string.find(name, "CoreScripts/", 1, true)
+					then
+						return
+					end
 					-- Services such as internal runtime containers cannot be created in
 					-- Studio. The old behavior emitted a Folder placeholder, which made
 					-- the saved place fill with objects that never existed. Keep their
