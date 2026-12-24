@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.24-runtime-filter-3
+-- USSI_BUILD_ID: 2026.12.24-hierarchy-fix-4
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.24-runtime-filter-3 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.24-hierarchy-fix-4 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -4264,7 +4264,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.24-runtime-filter-3 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.24-hierarchy-fix-4 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -5734,17 +5734,11 @@ local function synsaveinstance(...)
 					then
 						return
 					end
-					-- Services such as internal runtime containers cannot be created in
-					-- Studio. The old behavior emitted a Folder placeholder, which made
-					-- the saved place fill with objects that never existed. Keep their
-					-- real descendants, but attach them to the current serializable parent.
+					-- Do not promote descendants of a non-serializable service. That
+					-- detached StringValues and other children into Workspace, where
+					-- they no longer had their original meaning or parent.
 					local classInfo = ClassList[class]
 					if classInfo and classInfo.Service then
-						local children = instance:GetChildren()
-						for _, child in children do
-							local childIgnore = ldIgnore == true and true or nil
-							recur(child, parent, childIgnore, depth, anchor)
-						end
 						return
 					end
 					class, override, propClass = "Folder", replaceClassName(instance, name, class), "Instance"
