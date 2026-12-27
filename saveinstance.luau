@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.24-hierarchy-fix-4
+-- USSI_BUILD_ID: 2026.12.27-unlimited-decompile-5
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.24-hierarchy-fix-4 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.27-unlimited-decompile-5 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -3942,14 +3942,14 @@ end
 --- @field ReadMe boolean -- Add a README script to the save. It contains save details (place ID, date, time, platform, executor, recovered scripts, warnings) and tips. ___Default:___ true
 --- @field Decompile boolean -- Turn the compiled script back into source code (decompile). This replaces the `Source` of each [LuaSourceContainer] with decompiled code. If this is off, `Source` says decompiling is disabled. ___Default:___ true
 --- @field SaveBytecode boolean -- If the executor supports `getscriptbytecode`, add the compiled script data (bytecode) to `Source` as a comment. You can decompile it later. This respects `DecompileIgnore`. ___Default:___ false
---- @field DecompileTimeout number -- How many seconds one decompile call can take. If it takes longer, the script stops waiting and writes a timeout message in `Source`. Set to -1 to disable the timeout. ___Default:___ 6
---- @field DecompileMaxSourceBytes number -- Maximum source text retained for one decompiled script. Larger outputs are silently shortened to protect mobile memory; set to -1 for unlimited. ___Default:___ 2097152
---- @field BytecodeTimeout number -- How many seconds a `getscriptbytecode` call can take. If it takes longer, the script stops waiting and skips the bytecode for that script. Set to -1 to disable the timeout. ___Default:___ 5
+--- @field DecompileTimeout number -- How many seconds one decompile call can take. `-1` waits without an artificial timeout. ___Default:___ -1
+--- @field DecompileMaxSourceBytes number -- Maximum source text retained for one decompiled script. `-1` keeps the complete result without artificial truncation. ___Default:___ -1
+--- @field BytecodeTimeout number -- How many seconds a `getscriptbytecode` call can take. `-1` waits without an artificial timeout. ___Default:___ -1
 --- @field DecompileIgnore {Instance | string} | {[Instance | string]: boolean | {[string]: boolean}} -- Skip decompiling matched [Instance]s and their children. `Source` becomes a short ignored message. You can pass an [Instance], a class name, or `ClassName = {Name1, Name2}`. Set an [Instance] to `false` to skip only that instance, not its children. ___Default:___ {}
 --- @field SourceCache {[Instance]: string} | false -- Source text to use for these scripts as-is instead of decompiling them. ___Default:___ false
 --- @field DecompileJobless boolean -- Only use scripts that are already in the decompile cache. Missing scripts get a short not-found message. This turns on `scriptcache`. ___Default:___ false
 --- @field scriptcache boolean -- If the executor supports `getscriptbytecode`, cache decompiled code during this save. Disabled by default to reduce mobile memory usage. ___Default:___ false
---- @field ScriptCacheMaxBytes number -- Maximum combined bytecode and decompiled text retained by the temporary cache. Larger scripts are still decompiled but are not cached. ___Default:___ 4194304
+--- @field ScriptCacheMaxBytes number -- Maximum combined bytecode and decompiled text retained by the temporary cache. `-1` means unlimited. ___Default:___ -1
 --- @field RecoverScriptsFromAssets boolean -- Recover the original `Source` of scripts that were published as assets. Changes made after publishing are not included. ___Default:___ true
 --- @field IsolatePlayers boolean -- Put every [Player] under a top-level `"Players"` Folder instead of inside the [Players] service. This turns on `SaveNotCreatable`. If both are on, this option is used instead of `IsolateLocalPlayer`. ___Default:___ false
 --- @field IsolateLocalPlayer boolean -- Save the LocalPlayer as a Folder named `"LocalPlayer"` instead of a [Player] object. This is ignored if `IsolatePlayers` is on. ___Default:___ false
@@ -4108,15 +4108,15 @@ local function synsaveinstance(...)
 		CompressionMode = false,
 		CompressionLevel = 9,
 		Decompile = true,
-		DecompileTimeout = 6,
-		DecompileMaxSourceBytes = 2 * 1024 * 1024,
+		DecompileTimeout = -1,
+		DecompileMaxSourceBytes = -1,
 		DecompileJobless = false,
 		RecoverScriptsFromAssets = true,
 		-- decomptype = "",
 		scriptcache = false,
 		SaveBytecode = false,
-		ScriptCacheMaxBytes = 4 * 1024 * 1024,
-		BytecodeTimeout = 5,
+		ScriptCacheMaxBytes = -1,
+		BytecodeTimeout = -1,
 		SourceCache = false,
 
 		__DEBUG_MODE = false,
@@ -4264,7 +4264,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.24-hierarchy-fix-4 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.27-unlimited-decompile-5 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -5050,7 +5050,8 @@ local function synsaveinstance(...)
 	-- Keep this cache only for the current save. A persistent cache can retain
 	-- megabytes of bytecode between runs and is unsafe on mobile devices.
 	local ldeccache = ScriptCache and {}
-	local ScriptCacheMaxBytes = math.max(0, tonumber(OPTIONS.ScriptCacheMaxBytes) or 4 * 1024 * 1024)
+	local configuredCacheBytes = tonumber(OPTIONS.ScriptCacheMaxBytes)
+	local ScriptCacheMaxBytes = configuredCacheBytes and configuredCacheBytes >= 0 and configuredCacheBytes or math.huge
 	local scriptCacheBytes = 0
 
 	local getbytecode
@@ -5063,7 +5064,6 @@ local function synsaveinstance(...)
 	local DecompileMaxSourceBytes = tonumber(OPTIONS.DecompileMaxSourceBytes) or 2 * 1024 * 1024
 	local decompileFailureStreak = 0
 	local decompileCount = 0
-	local decompileCircuitOpen = false
 	local function decompileGcStep()
 		pcall(collectgarbage, "step", 200)
 	end
@@ -5129,9 +5129,6 @@ local function synsaveinstance(...)
 				-- task.wait() -- TODO Maybe remove?
 			end
 
-			if decompileCircuitOpen then
-				return "--[[ Decompile paused after repeated failures to protect memory. ]]"
-			end
 			decompileGcStep()
 			local ok, result = run_with_loading("Decompiling " .. script.Name, true, nil, decomp, script)
 			if not result then
@@ -5145,12 +5142,9 @@ local function synsaveinstance(...)
 					result = string.sub(result, 1, DecompileMaxSourceBytes)
 				end
 				output = result
-			else
-				decompileFailureStreak += 1
-				if decompileFailureStreak >= 3 then
-					decompileCircuitOpen = true
-					warn("[USSI] Decompile paused after 3 consecutive failures/timeouts to protect memory")
-				end
+				else
+					decompileFailureStreak += 1
+					warn("[USSI] Decompile failed for " .. script:GetFullName() .. "; continuing with the next script")
 				output = "--[[ Failed to decompile. Reason:\n" .. tostring(result or "") .. "\n]]"
 			end
 			decompileGcStep()
