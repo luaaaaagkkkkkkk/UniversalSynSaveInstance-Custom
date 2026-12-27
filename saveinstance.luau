@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.27-contentmap-speed-6
+-- USSI_BUILD_ID: 2026.12.27-asset-animation-scan-7
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.27-contentmap-speed-6 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.27-asset-animation-scan-7 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -4270,7 +4270,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.27-contentmap-speed-6 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.27-asset-animation-scan-7 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -6780,31 +6780,55 @@ local function synsaveinstance(...)
 				"# References are preserved in the place file; this file lists what was readable.",
 			}
 			local count = 0
+			local function addReference(className, path, propertyName, value)
+				local uri
+				if typeof(value) == "Content" then
+					if value.SourceType == Enum.ContentSourceType.Uri then
+						uri = value.Uri
+					end
+				elseif type(value) == "string" and value ~= "" then
+					if string.find(value, "://", 1, true) then
+						uri = value
+					elseif string.match(value, "^%d+$") and string.find(string.lower(propertyName), "id", 1, true) then
+						uri = "rbxassetid://" .. value
+					end
+				elseif type(value) == "number" and string.find(string.lower(propertyName), "id", 1, true) then
+					uri = "rbxassetid://" .. value
+				end
+				if uri and uri ~= "" then
+					uri = string.gsub(uri, "[\r\n]", " ")
+					lines[#lines + 1] = className .. "\t" .. path .. "\t" .. propertyName .. "\t" .. uri
+					count += 1
+				end
+			end
+
 			for _, instance in ctx.ordered do
+				if typeof(instance) ~= "Instance" then
+					continue
+				end
+				local pathOk, path = pcall(instance.GetFullName, instance)
+				path = pathOk and path or instance.Name
 				local properties = propertiesByClass[instance.ClassName]
 				if properties then
-					local pathOk, path = pcall(instance.GetFullName, instance)
-					path = pathOk and path or instance.Name
 					for _, propertyName in properties do
 						local ok, value = pcall(function()
 							return instance[propertyName]
 						end)
-						local uri
-						if ok and value ~= nil then
-							if typeof(value) == "Content" then
-								if value.SourceType == Enum.ContentSourceType.Uri then
-									uri = value.Uri
-								end
-							elseif type(value) == "string" and value ~= "" then
-								uri = value
-							end
-						end
-						if uri and uri ~= "" then
-							uri = string.gsub(uri, "[\r\n]", " ")
-							lines[#lines + 1] = instance.ClassName .. "\t" .. path .. "\t" .. propertyName .. "\t" .. uri
-							count += 1
+						if ok then
+							addReference(instance.ClassName, path, propertyName, value)
 						end
 					end
+				end
+
+				local attributeOk, attributes = pcall(instance.GetAttributes, instance)
+				if attributeOk then
+					for attributeName, value in attributes do
+						addReference(instance.ClassName, path, "Attribute." .. attributeName, value)
+					end
+				end
+
+				if instance:IsA("StringValue") or instance:IsA("IntValue") or instance:IsA("NumberValue") then
+					addReference(instance.ClassName, path, instance.Name, instance.Value)
 				end
 			end
 
