@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --!divine-intellect
--- USSI_BUILD_ID: 2026.12.27-unlimited-decompile-5
+-- USSI_BUILD_ID: 2026.12.27-contentmap-speed-6
 -- https://discord.gg/wx4ThpAsmw
 
 local function string_find(s, pattern, init)
@@ -206,7 +206,7 @@ end) then
 end
 
 local CLIENT_VERSION = tonumber(string.match(FULL_VERSION, "%d+%.(%d+)")) or 9e9
-warn("[USSI] Build 2026.12.27-unlimited-decompile-5 loaded | Studio: " .. tostring(FULL_VERSION))
+warn("[USSI] Build 2026.12.27-contentmap-speed-6 loaded | Studio: " .. tostring(FULL_VERSION))
 local __BREAK = "__BREAK" .. service.HttpService:GenerateGUID(false)
 local USSI_FOLDER = "ussi_cache/"
 
@@ -1891,6 +1891,12 @@ do
 				-- ReflectionService can report these Content fields as non-savable on
 				-- some client versions even though Studio accepts them in a place file.
 				MeshPart = { "MeshContent", "TextureContent", "TextureID", "MeshId", "MeshSize" },
+				Workspace = {
+					"StreamingEnabled",
+					"StreamingMinRadius",
+					"StreamingTargetRadius",
+					"StreamingIntegrityMode",
+				},
 				SurfaceAppearance = {
 					"ColorMap", "ColorMapContent", "MetalnessMap", "MetalnessMapContent",
 					"NormalMap", "NormalMapContent", "RoughnessMap", "RoughnessMapContent",
@@ -3931,7 +3937,7 @@ end
 --- @field mode string -- The default `ultimate` mode enumerates available top-level children and preserves broad Full coverage with optimized memory safeguards. `scripts` saves only top-level parts containing a [LuaSourceContainer]. `full` and `optimized` remain compatibility aliases. ___Default:___ `ultimate`
 --- @field Binary boolean -- Save a binary file (`.rbxl`/`.rbxm`) instead of an XML file (`.rbxlx`/`.rbxmx`). Binary files are smaller and load faster. If the executor cannot write binary data correctly, the script uses XML. Set the old option `XML = true` to force XML. ___Default:___ true
 --- @field CompressionMode string | boolean -- How to compress (make smaller) the binary file: `"zstd"`, `"lz4"`, or `false` for no compression. `true` means `"zstd"`. The old option `DisableCompression = true` means `false`. ___Default:___ `"zstd"`
---- @field CompressionLevel number -- Compression level for zstd, from -7 to 22. A higher level makes a smaller file but takes longer. This is ignored for lz4 and when compression is off. ___Default:___ 9
+--- @field CompressionLevel number -- Compression level for zstd, from -7 to 22. A higher level makes a smaller file but takes longer. This is ignored for lz4 and when compression is off. ___Default:___ 3
 --- @field FilePath string | false -- File name to save to. You can include a folder. If the name has no extension, the script adds one based on `Binary` and `IsModel`. If you set this, the script overwrites an existing file and ignores `AvoidFileOverwrite`. ___Default:___ false
 --- @field SafeMode boolean -- Disconnect the LocalPlayer from the game when saving starts. This turns on `KillAllScripts` and `BoostFPS` unless you set them yourself. **HIGHLY RECOMMENDED.** ___Default:___ false
 --- @field KillAllScripts boolean -- Close or disable other running scripts before saving. `SafeMode` turns this on. Some games stop responding to input after this. That is normal. **HIGHLY RECOMMENDED.** ___Default:___ false
@@ -4105,8 +4111,8 @@ local function synsaveinstance(...)
 	local OPTIONS = {
 		mode = "ultimate",
 		Binary = true,
-		CompressionMode = false,
-		CompressionLevel = 9,
+			CompressionMode = "zstd",
+			CompressionLevel = 3,
 		Decompile = true,
 		DecompileTimeout = -1,
 		DecompileMaxSourceBytes = -1,
@@ -4264,7 +4270,7 @@ local function synsaveinstance(...)
 			XML = "Binary",
 		},
 	}
-	ussiLog("SESSION_START", "build=2026.12.27-unlimited-decompile-5 executor=" .. tostring(EXECUTOR_NAME))
+	ussiLog("SESSION_START", "build=2026.12.27-contentmap-speed-6 executor=" .. tostring(EXECUTOR_NAME))
 	local OPTIONS_lowercase, OptionsAliasesInverse_lowercase, SaveInstanceOptions_valid = {}, {}, {}
 
 	do
@@ -6746,6 +6752,71 @@ local function synsaveinstance(...)
 			stampElapsed(chunks, os.clock() - elapse_t)
 		end
 
+		local function writeContentMap(ctx)
+			if not writefile or CopyToClipboard or Callback then
+				return
+			end
+
+			local propertiesByClass = {
+				MeshPart = { "MeshId", "MeshContent", "TextureID", "TextureContent" },
+				SurfaceAppearance = {
+					"ColorMap", "ColorMapContent", "MetalnessMap", "MetalnessMapContent",
+					"NormalMap", "NormalMapContent", "RoughnessMap", "RoughnessMapContent",
+				},
+				Texture = { "Texture" },
+				Decal = { "Texture" },
+				ImageLabel = { "Image" },
+				ImageButton = { "Image" },
+				Sound = { "SoundId" },
+				Animation = { "AnimationId" },
+				ParticleEmitter = { "Texture" },
+				Trail = { "Texture" },
+				Beam = { "Texture" },
+				VideoFrame = { "Video" },
+			}
+
+			local lines = {
+				"# UniversalSynSaveInstance content map",
+				"# References are preserved in the place file; this file lists what was readable.",
+			}
+			local count = 0
+			for _, instance in ctx.ordered do
+				local properties = propertiesByClass[instance.ClassName]
+				if properties then
+					local pathOk, path = pcall(instance.GetFullName, instance)
+					path = pathOk and path or instance.Name
+					for _, propertyName in properties do
+						local ok, value = pcall(function()
+							return instance[propertyName]
+						end)
+						local uri
+						if ok and value ~= nil then
+							if typeof(value) == "Content" then
+								if value.SourceType == Enum.ContentSourceType.Uri then
+									uri = value.Uri
+								end
+							elseif type(value) == "string" and value ~= "" then
+								uri = value
+							end
+						end
+						if uri and uri ~= "" then
+							uri = string.gsub(uri, "[\r\n]", " ")
+							lines[#lines + 1] = instance.ClassName .. "\t" .. path .. "\t" .. propertyName .. "\t" .. uri
+							count += 1
+						end
+					end
+				end
+			end
+
+			local mapPath = placename .. ".contentmap.txt"
+			local ok, err = pcall(writefile, mapPath, table.concat(lines, "\n") .. "\n")
+			if ok then
+				ussiLog("CONTENT_MAP", mapPath .. " entries=" .. count)
+			else
+				ussiLog("CONTENT_MAP_FAILED", tostring(err))
+			end
+		end
+
 		ussiLog("STAGE", "write")
 		if CopyToClipboard then
 			setrbxclipboard(table.concat(chunks))
@@ -6808,6 +6879,7 @@ local function synsaveinstance(...)
 				table.concat(chunks)
 			)
 		end
+		writeContentMap(ctx)
 	end
 
 	local Connections = {}
